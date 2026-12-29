@@ -53,9 +53,23 @@ Or directly: `python3 a_maze_ing.py config.txt`.
 | 4 | Rotate the colour of the "42" pattern |
 | 5 | Quit |
 
-Colours: magenta = entry, red = exit, cyan = path. If standard input is not a
-terminal (for example `python3 a_maze_ing.py config.txt < /dev/null`), the
-maze is printed once and the program exits.
+The maze is drawn with continuous box-drawing lines: a thick outer frame, thin
+inner walls with rounded corners, and a solid "42":
+
+```
+┏━━━━━━━━━━━┯━━━━━━━━━━━┓
+┃ ●         │           ┃
+┃ ┃ ╶───╮   ╵   ╷   ╷   ┃      ● entry   ◆ exit   ━ shortest path
+```
+
+A panel shows the maze details, the legend and the menu. The layout adapts to
+the terminal size: the panel moves below the maze, or the cells get narrower,
+when there is not enough room. The terminal must support UTF-8.
+
+Colours are turned off when the output is not a terminal or when the
+`NO_COLOR` environment variable is set. If standard input is not a terminal
+(for example `python3 a_maze_ing.py config.txt < /dev/null`), the maze is
+printed once and the program exits.
 
 ### Configuration file
 
@@ -148,7 +162,9 @@ a_maze_ing.py        main program (menu, error handling)
 config.txt           default configuration
 amazeing/config.py   config parsing and validation
 amazeing/output.py   hexadecimal output file
-amazeing/display.py  terminal renderer (ANSI colours)
+amazeing/display.py  maze renderer (box-drawing characters)
+amazeing/screen.py   screen layout: maze, information panel and menu
+amazeing/style.py    ANSI colours
 mazegen/generator.py reusable MazeGenerator class
 tests/               pytest unit tests (not graded)
 pyproject.toml       package build configuration
