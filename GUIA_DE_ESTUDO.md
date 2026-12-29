@@ -22,7 +22,7 @@ guia para estudar, não apenas para ler.
 | `PERFECT=True` → um só caminho | backtracker / Prim, que geram uma árvore |
 | `PERFECT=False` → tabuleiro Pac-Man | `_braid` + `_ensure_loops` |
 | Saída em hexadecimal + entrada/saída/caminho | [amazeing/output.py](amazeing/output.py) |
-| Visualização com interação | [amazeing/display.py](amazeing/display.py) + menu |
+| Visualização com interação | [amazeing/display.py](amazeing/display.py) + [amazeing/screen.py](amazeing/screen.py) |
 | Classe reutilizável, empacotada com pip | pacote `mazegen/` + [pyproject.toml](pyproject.toml) |
 | Makefile, flake8, mypy, docstrings, type hints | [Makefile](Makefile) |
 | README, LICENSE.md | [README.md](README.md), [LICENSE.md](LICENSE.md) |
@@ -36,7 +36,9 @@ a_maze_ing.py          ← "cola": lê config, gera, grava, mostra, menu
 amazeing/              ← código ESPECÍFICO deste programa
     config.py          ← lê e valida o ficheiro de configuração
     output.py          ← escreve o ficheiro em hexadecimal
-    display.py         ← desenha no terminal com cores ANSI
+    display.py         ← desenha o labirinto com linhas contínuas
+    screen.py          ← organiza o ecrã: labirinto, painel e menu
+    style.py           ← cores ANSI
 mazegen/               ← código REUTILIZÁVEL (vai para o .whl)
     generator.py       ← classe MazeGenerator
     __init__.py        ← o que o pacote exporta
@@ -257,15 +259,25 @@ python3 maze_analyzer.py maze.txt --max-dead-ends 0   # verificação do bónus
 
 ## 8. Visualização no terminal
 
-* Usa **códigos de escape ANSI**: `\033[47m` muda a cor de fundo para branco
-  e `\033[0m` repõe a cor. Duas espaços com cor de fundo formam um "bloco"
-  quase quadrado.
-* A imagem tem `(2*altura+1) x (2*largura+1)` "píxeis":
-  * linha ímpar e coluna ímpar → célula;
-  * linha ímpar e coluna par → parede vertical (Este/Oeste);
-  * linha par e coluna ímpar → parede horizontal (Norte/Sul);
-  * linha par e coluna par → "poste" (esquina), desenhado só se alguma
-    parede lhe toca.
+* As paredes são linhas contínuas feitas com caracteres Unicode de desenho de
+  caixas (`│ ─ ╭ ┼ ┃ ━ ┏`...): moldura exterior grossa, paredes interiores
+  finas com cantos arredondados.
+* As cores são **códigos de escape ANSI** ([amazeing/style.py](amazeing/style.py)):
+  `\033[38;5;75m` escolhe a cor 75 (de 256) para o texto e `\033[0m` repõe-na.
+  Sem terminal, ou com a variável `NO_COLOR`, não se usam cores.
+* [amazeing/display.py](amazeing/display.py) desenha `2*altura+1` linhas,
+  alternando:
+  * `_wall_row`: esquinas e paredes horizontais;
+  * `_cell_row`: paredes verticais e conteúdo das células.
+* **Escolha da esquina** (`_corner`): vê quais das 4 paredes lhe tocam, junta-as
+  numa máscara de bits (`NORTH | EAST`...) e procura o caractere em
+  `WALL_GLYPHS` (ou `FRAME_GLYPHS`, na moldura). É a mesma ideia dos bits das
+  células. O caminho usa a mesma técnica com `PATH_GLYPHS`.
+* As paredes entre duas células do "42" são preenchidas com `█`, para os
+  algarismos ficarem sólidos.
+* [amazeing/screen.py](amazeing/screen.py) junta o labirinto e o painel (dados,
+  legenda, menu). `_layout` escolhe, conforme o tamanho do terminal, células de
+  3 ou 1 colunas e o painel ao lado ou por baixo.
 * `\033[H\033[2J` limpa o ecrã antes de redesenhar.
 * O menu usa `input()`. `EOFError` (Ctrl+D) sai de forma limpa e
   `KeyboardInterrupt` (Ctrl+C) é apanhado no `__main__`.
@@ -387,10 +399,11 @@ alternativas para a defesa:
 
 ## 12. Como foi verificado
 
-1. **pytest** ([tests/test_mazegen.py](tests/test_mazegen.py)), com 40 testes:
+1. **pytest** ([tests/](tests/)), com 148 testes. No gerador e na config:
    coerência das paredes, bordas fechadas, conectividade total, ausência de
    3x3 aberto, 0 ciclos no modo perfeito, ≥ 2 ciclos e quase nenhum beco no
-   modo Pac-Man, reprodutibilidade da seed, configs inválidas.
+   modo Pac-Man, reprodutibilidade da seed, configs inválidas. No ecrã: linhas sem falhas,
+   caminho completo e largura que cabe no terminal.
 2. **maze_analyzer.py** em 192 combinações (2 modos × 2 algoritmos × 6
    tamanhos × 8 seeds): todos os perfeitos deram "PERFECT maze" e todos os
    Pac-Man deram "bonus-grade (perfectly braided)".
@@ -403,9 +416,10 @@ alternativas para a defesa:
 
 O subject avisa que te podem pedir uma pequena alteração. Treina estas:
 
-1. **Mudar a cor do caminho** → `PATH_COLOUR` em `display.py`.
+1. **Mudar a cor do caminho** → `PATH_COLOUR` em `style.py`.
 2. **Acrescentar uma opção ao menu** (por exemplo "6. mostrar a seed") →
-   `MENU` e mais um `elif` em `interactive_loop`.
+   mais um `_option` em `Screen.panel` e mais um `elif` em
+   `interactive_loop`.
 3. **Nova chave de config** (por exemplo `DISPLAY=False`) → `OPTIONAL_KEYS`,
    campo na `Config`, ler em `load_config`.
 4. **Mudar o padrão** (desenhar outro número/letra) → `PATTERN_42` (atenção
@@ -414,8 +428,8 @@ O subject avisa que te podem pedir uma pequena alteração. Treina estas:
    len(maze.open_neighbours(c)) == 1)`.
 6. **Gerar sempre a mesma seed ao regenerar** → em `interactive_loop`,
    `maze.generate()` sem argumento.
-7. **Imprimir o comprimento do caminho** → `len(maze.solve())` (já aparece na
-   linha de estado).
+7. **Imprimir o comprimento do caminho** → `len(maze.solve())` (já aparece
+   no painel).
 8. **Mudar a ordem dos bits** (por exemplo Norte = bit 3) → só as constantes
    `NORTH/EAST/SOUTH/WEST`. Todo o resto usa os nomes e não os números. É
    uma boa prova de que o código está bem estruturado.
